@@ -1,0 +1,15 @@
+id,fecha,producto,categoria,sucursal,cantidad,precio_normal,precio_venta,costo_unitario
+V001,2026-11-26,Teclado,Accesorios,San Salvador,2,40,40,20
+V002,2026-11-26,Mouse,Accesorios,Santa Ana,3,20,20,12
+V003,2026-11-26,Monitor,Pantallas,San Miguel,1,180,180,140
+V004,2026-11-26,Teclado,Accesorios,Santa Ana,1,40,40,20
+V005,2026-11-26,Mouse,Accesorios,San Miguel,2,20,20,12
+V006,2026-11-26,Monitor,Pantallas,San Salvador,1,180,180,140
+V007,2026-11-27,Teclado,Accesorios,San Salvador,8,40,30,20
+V008,2026-11-27,Mouse,Accesorios,Santa Ana,10,20,15,12
+V009,2026-11-27,Monitor,Pantallas,San Miguel,3,180,150,140
+V010,2026-11-27,Teclado,Accesorios,Santa Ana,6,40,30,20
+V011,2026-11-27,Mouse,Accesorios,San Miguel,12,20,15,12
+V012,2026-11-27,Monitor,Pantallas,San Salvador,2,180,150,140
+V007,2026-11-27,Teclado,Accesorios,San Salvador,8,40,30,20
+V013,2026-11-27,Mouse,Accesorios,San Salvador,0,20,15,12

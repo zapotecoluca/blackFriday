@@ -1,0 +1,50 @@
+[
+  {
+    "Id": "5ce8c127-8e49-41a3-9dd5-ae65cbc6b733",
+    "Nombre": "Teclado",
+    "Categoria": "Accesorios",
+    "Descripcion": "Teclado de oficina para tu escritorio.",
+    "PrecioNormal": 40,
+    "Costo": 20,
+    "PrecioPromo": 30,
+    "PromoActiva": true,
+    "Imagen": "6515ef2e080e45888da6be5e564729f2.jpg",
+    "Creado": "2026-12-02T04:55:40.5531926Z"
+  },
+  {
+    "Id": "ca8b45fe-40a5-46f1-be48-1ee1abc2f325",
+    "Nombre": "Mouse",
+    "Categoria": "Accesorios",
+    "Descripcion": "Mouse \u00F3ptico de uso diario.",
+    "PrecioNormal": 20,
+    "Costo": 12,
+    "PrecioPromo": 15,
+    "PromoActiva": true,
+    "Imagen": "84ba34e60a6e4a8c8d0712048a02f0c8.webp",
+    "Creado": "2026-12-02T04:55:40.5582187Z"
+  },
+  {
+    "Id": "87250f62-48a8-4f69-925c-22826e67e1df",
+    "Nombre": "Monitor",
+    "Categoria": "Pantallas",
+    "Descripcion": "Monitor para trabajo y estudio.",
+    "PrecioNormal": 180,
+    "Costo": 140,
+    "PrecioPromo": 150,
+    "PromoActiva": true,
+    "Imagen": "12d46e5dcbd647b8a09c09d1314d9fff.jpg",
+    "Creado": "2026-12-02T04:55:40.5582218Z"
+  },
+  {
+    "Id": "84d7c52e-29c2-433e-b2ec-8c0be8d2beea",
+    "Nombre": "Zapato",
+    "Categoria": "Sorpresa",
+    "Descripcion": "",
+    "PrecioNormal": 10,
+    "Costo": 5,
+    "PrecioPromo": 5,
+    "PromoActiva": true,
+    "Imagen": null,
+    "Creado": "2026-12-02T05:34:19.3605047Z"
+  }
+]

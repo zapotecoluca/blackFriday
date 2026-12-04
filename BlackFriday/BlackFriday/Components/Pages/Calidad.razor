@@ -1,0 +1,57 @@
+@page "/calidad"
+@inject BlackFridayApi Api
+
+<PageTitle>Calidad de datos</PageTitle>
+
+<div class="cab-seccion">
+    <h1 class="titulo">Calidad de datos</h1>
+    <button class="btn btn-oro" @onclick="Cargar" disabled="@cargando">Actualizar</button>
+</div>
+<p class="subtitulo">GET /calidad · La limpieza es reproducible y <code>datos.csv</code> nunca se edita.</p>
+
+<MensajeApi Cargando="@cargando" Error="@error" />
+
+@if (datos is not null)
+{
+    <div class="kpis">
+        <div class="kpi kpi-grande"><span class="kpi-etq">Registros originales</span><span class="kpi-valor">@datos.Originales</span></div>
+        <div class="kpi kpi-grande kpi-naranja"><span class="kpi-etq">Duplicados eliminados</span><span class="kpi-valor">@datos.Duplicados</span></div>
+        <div class="kpi kpi-grande kpi-rojo"><span class="kpi-etq">Ventas descartadas</span><span class="kpi-valor">@datos.Descartadas</span></div>
+        <div class="kpi kpi-grande"><span class="kpi-etq">Registros válidos</span><span class="kpi-valor">@datos.Validas</span></div>
+    </div>
+
+    <div class="estado @(cuadra ? "estado-ok" : "estado-error")">
+        <span class="estado-etq">Control</span>
+        @datos.Originales − @datos.Duplicados − @datos.Descartadas = @(datos.Originales - datos.Duplicados - datos.Descartadas)
+        @(cuadra ? "· coincide con los registros válidos ✓" : "· NO coincide con los registros válidos")
+    </div>
+
+    <h2 class="titulo titulo-2">¿Cómo se limpian los datos?</h2>
+    <ol class="pasos">
+        <li>Todo se lee como <strong>texto</strong> y se recortan los espacios sobrantes, para no perder ceros ni interpretar mal un dato.</li>
+        <li>Se eliminan las filas <strong>idénticas</strong>. En el CSV del laboratorio, V007 aparece dos veces y queda una sola (1 duplicado).</li>
+        <li>La fecha (AAAA-MM-DD), la cantidad y los tres precios se convierten a números. Los importes pasan a <strong>centavos enteros</strong> (USD 19.99 = 1999) para sumar y multiplicar sin errores de decimales.</li>
+        <li>Se <strong>descartan</strong> las ventas con fecha inválida, id vacío o repetido, textos obligatorios vacíos, cantidad no entera o fuera de 1–1,000,000, precios inválidos o precio de venta mayor al normal. V013 tiene cantidad 0 y se descarta (1 descartada).</li>
+        <li>Se calcula <code>ingreso = cantidad × precio_venta</code> y <code>margen_bruto = cantidad × (precio_venta − costo)</code>. Un costo mayor que el precio de venta <strong>se conserva</strong>: revela una promoción con pérdida.</li>
+    </ol>
+}
+
+@code {
+    private CalidadDto? datos;
+    private bool cargando = true;
+    private string? error;
+
+    private bool cuadra => datos is not null &&
+        datos.Originales - datos.Duplicados - datos.Descartadas == datos.Validas;
+
+    protected override Task OnInitializedAsync() => Cargar();
+
+    private async Task Cargar()
+    {
+        cargando = true;
+        error = null;
+        try { datos = await Api.CalidadAsync(); }
+        catch (ApiException ex) { error = ex.Message; datos = null; }
+        finally { cargando = false; }
+    }
+}

@@ -1,0 +1,74 @@
+@page "/ventas"
+@inject BlackFridayApi Api
+
+<PageTitle>Ventas</PageTitle>
+
+<h1 class="titulo">Ventas</h1>
+<p class="subtitulo">GET /ventas · filtra por fecha, categoría y sucursal. El límite solo recorta lo que se muestra.</p>
+
+<FiltroBar Modelo="f" OnBuscar="Cargar" MostrarLimite="true" LimiteMax="100" />
+
+<MensajeApi Cargando="@cargando" Error="@error" />
+
+@if (datos is not null)
+{
+    <div class="estado estado-ok">
+        <span class="estado-etq">Resultado</span>
+        Mostrando <strong>@datos.Mostrando</strong> de <strong>@datos.Total</strong> coincidencias.
+    </div>
+
+    @if (datos.Registros.Count == 0)
+    {
+        <div class="estado estado-vacio">No hay ventas con esos filtros (la API respondió 200 con una lista vacía).</div>
+    }
+    else
+    {
+        <div class="tabla-scroll">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th>ID</th><th>Fecha</th><th>Producto</th><th>Categoría</th><th>Sucursal</th>
+                        <th class="num">Cant.</th><th class="num">Normal</th><th class="num">Venta</th>
+                        <th class="num">Costo</th><th class="num">Ingreso</th><th class="num">Margen bruto</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var v in datos.Registros)
+                    {
+                        <tr>
+                            <td>@v.Id</td>
+                            <td>@v.Fecha</td>
+                            <td>@v.Producto</td>
+                            <td>@v.Categoria</td>
+                            <td>@v.Sucursal</td>
+                            <td class="num">@v.Cantidad</td>
+                            <td class="num">@Fmt.Usd(v.PrecioNormal)</td>
+                            <td class="num">@Fmt.Usd(v.PrecioVenta)</td>
+                            <td class="num">@Fmt.Usd(v.CostoUnitario)</td>
+                            <td class="num">@Fmt.Usd(v.Ingreso)</td>
+                            <td class="num">@Fmt.Usd(v.MargenBruto)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private readonly FiltrosVentas f = new() { Fecha = Fechas.Viernes, Limite = 10 };
+    private VentasDto? datos;
+    private bool cargando = true;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => Cargar();
+
+    private async Task Cargar()
+    {
+        cargando = true;
+        error = null;
+        try { datos = await Api.VentasAsync(f); }
+        catch (ApiException ex) { error = ex.Message; datos = null; }
+        finally { cargando = false; }
+    }
+}

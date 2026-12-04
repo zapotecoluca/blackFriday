@@ -1,0 +1,79 @@
+@page "/alertas"
+@inject BlackFridayApi Api
+
+<PageTitle>Alertas de margen</PageTitle>
+
+<h1 class="titulo">Promociones con margen bajo</h1>
+<p class="subtitulo">GET /alertas · muestra las ventas cuyo <code>margen_pct = 100 × (precio_venta − costo) ÷ precio_venta</code> sea <strong>estrictamente menor</strong> que el umbral.</p>
+
+<FiltroBar Modelo="f" OnBuscar="Cargar">
+    <label>
+        Margen mínimo % (0–100)
+        <input type="number" min="0" max="100" step="any" @bind="f.MargenMinimo" />
+    </label>
+</FiltroBar>
+
+<MensajeApi Cargando="@cargando" Error="@error" />
+
+@if (alertas is not null)
+{
+    @if (alertas.Count == 0)
+    {
+        <div class="estado estado-ok">
+            <span class="estado-etq">Sin alertas</span>
+            Ninguna venta tiene un margen menor a @Fmt.Pct((double)f.MargenMinimo) con esos filtros (la API devolvió <code>[]</code>).
+        </div>
+    }
+    else
+    {
+        <div class="estado estado-aviso">
+            <span class="estado-etq">@alertas.Count alerta(s)</span>
+            Ventas con margen menor a @Fmt.Pct((double)f.MargenMinimo). Un margen negativo significa vender por debajo del costo.
+        </div>
+        <div class="tabla-scroll">
+            <table class="tabla">
+                <thead>
+                    <tr><th>Producto</th><th>Sucursal</th><th class="num">Margen %</th><th>Estado</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in alertas.OrderBy(x => x.MargenPct).ThenBy(x => x.Producto))
+                    {
+                        <tr>
+                            <td>@a.Producto</td>
+                            <td>@a.Sucursal</td>
+                            <td class="num">@Fmt.Pct(a.MargenPct)</td>
+                            <td>
+                                @if (a.MargenPct < 0)
+                                {
+                                    <span class="etq etq-rojo">Pérdida</span>
+                                }
+                                else
+                                {
+                                    <span class="etq etq-naranja">Margen bajo</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private readonly FiltrosVentas f = new() { Fecha = Fechas.Viernes, MargenMinimo = 10 };
+    private List<AlertaDto>? alertas;
+    private bool cargando = true;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => Cargar();
+
+    private async Task Cargar()
+    {
+        cargando = true;
+        error = null;
+        try { alertas = await Api.AlertasAsync(f); }
+        catch (ApiException ex) { error = ex.Message; alertas = null; }
+        finally { cargando = false; }
+    }
+}

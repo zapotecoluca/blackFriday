@@ -1,0 +1,204 @@
+@page "/grafico"
+@inject BlackFridayApi Api
+
+<PageTitle>Gráfico de ingresos por producto</PageTitle>
+
+<h1 class="titulo">Ingresos por producto</h1>
+<p class="subtitulo">Jueves 26 vs Black Friday 27 de noviembre de 2026 · datos de GET /productos/top (gráfico SVG dibujado en C#).</p>
+
+<MensajeApi Cargando="@cargando" Error="@error" />
+
+@if (productos.Count > 0)
+{
+    <div class="selector" role="group" aria-label="Métrica del gráfico">
+        @foreach (var m in Metricas)
+        {
+            <button type="button" class="btn @(m.Clave == metrica ? "btn-oro" : "btn-claro")" @onclick="() => metrica = m.Clave">@m.Titulo</button>
+        }
+    </div>
+
+    var tope = Tope();
+    var actual = Metricas.First(m => m.Clave == metrica);
+
+    <svg class="grafico" viewBox="0 0 @W @H" role="img" aria-label="@("Gráfico de barras: " + actual.Titulo + " por producto, jueves 26 contra Black Friday 27")">
+        <title>@actual.Titulo por producto</title>
+
+        @for (var t = 0; t <= 5; t++)
+        {
+            var valorTick = tope * t / 5;
+            var y = Y(valorTick, tope);
+            <line class="rejilla" x1="@Fmt.F(Izq)" x2="@Fmt.F(W - Der)" y1="@Fmt.F(y)" y2="@Fmt.F(y)" />
+            @Texto(Izq - 8, y + 4, Etiqueta(valorTick, actual.Dinero, true), "end")
+        }
+
+        <line class="eje" x1="@Fmt.F(Izq)" x2="@Fmt.F(W - Der)" y1="@Fmt.F(Base)" y2="@Fmt.F(Base)" />
+        <line class="eje" x1="@Fmt.F(Izq)" x2="@Fmt.F(Izq)" y1="@Fmt.F(Sup)" y2="@Fmt.F(Base)" />
+
+        @for (var i = 0; i < productos.Count; i++)
+        {
+            var nombre = productos[i];
+            var x0 = Izq + i * AnchoGrupo + AnchoGrupo * 0.16;
+            var vj = Valor(nombre, false);
+            var vv = Valor(nombre, true);
+            var yj = Y(vj, tope);
+            var yv = Y(vv, tope);
+
+            <rect class="barra-a" x="@Fmt.F(x0)" y="@Fmt.F(yj)" width="@Fmt.F(AnchoBarra)" height="@Fmt.F(Math.Max(0, Base - yj))">
+                <title>@nombre · Jueves 26: @Etiqueta(vj, actual.Dinero, false)</title>
+            </rect>
+            <rect class="barra-b" x="@Fmt.F(x0 + AnchoBarra + 4)" y="@Fmt.F(yv)" width="@Fmt.F(AnchoBarra)" height="@Fmt.F(Math.Max(0, Base - yv))">
+                <title>@nombre · Black Friday 27: @Etiqueta(vv, actual.Dinero, false)</title>
+            </rect>
+
+            @Texto(x0 + AnchoBarra / 2, yj - 6, Etiqueta(vj, actual.Dinero, false), "middle", "valor")
+            @Texto(x0 + AnchoBarra * 1.5 + 4, yv - 6, Etiqueta(vv, actual.Dinero, false), "middle", "valor")
+            @Texto(Izq + i * AnchoGrupo + AnchoGrupo / 2, Base + 26, nombre, "middle")
+        }
+
+        @Texto(Izq, 22, actual.Titulo + " (" + (actual.Dinero ? "USD" : "unidades") + ")", "start", "titulo-eje")
+    </svg>
+
+    <div class="leyenda">
+        <span><i class="a"></i> Jueves 26 (precio normal)</span>
+        <span><i class="b"></i> Black Friday 27 (con descuento)</span>
+    </div>
+
+    <h2 class="titulo titulo-2">Datos del gráfico</h2>
+    <div class="tabla-scroll">
+        <table class="tabla">
+            <thead>
+                <tr><th>Producto</th><th class="num">Jueves 26</th><th class="num">Black Friday 27</th><th class="num">Variación</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var p in productos)
+                {
+                    var a = (decimal)Valor(p, false);
+                    var b = (decimal)Valor(p, true);
+                    <tr>
+                        <td>@p</td>
+                        <td class="num">@Etiqueta((double)a, actual.Dinero, false)</td>
+                        <td class="num">@Etiqueta((double)b, actual.Dinero, false)</td>
+                        <td class="num">@Fmt.PctSigno(Fmt.Variacion(a, b))</td>
+                    </tr>
+                }
+                @{
+                    var ta = (decimal)productos.Sum(p => Valor(p, false));
+                    var tb = (decimal)productos.Sum(p => Valor(p, true));
+                }
+                <tr class="grupo">
+                    <td>Total</td>
+                    <td class="num">@Etiqueta((double)ta, actual.Dinero, false)</td>
+                    <td class="num">@Etiqueta((double)tb, actual.Dinero, false)</td>
+                    <td class="num">@Fmt.PctSigno(Fmt.Variacion(ta, tb))</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+}
+else if (!cargando && error is null)
+{
+    <div class="estado estado-vacio">No hay ventas para graficar.</div>
+}
+
+@code {
+    private sealed record Metrica(string Clave, string Titulo, bool Dinero);
+
+    private static readonly Metrica[] Metricas =
+    {
+        new("ingresos", "Ingresos", true),
+        new("margen", "Margen bruto", true),
+        new("unidades", "Unidades", false),
+    };
+
+    // Geometría del SVG
+    private const int W = 820, H = 460;
+    private const double Izq = 84, Der = 20, Sup = 44, Inf = 64;
+    private static double Base => H - Inf;
+    private double AnchoGrupo => (W - Izq - Der) / Math.Max(1, productos.Count);
+    private double AnchoBarra => AnchoGrupo * 0.30;
+
+    private readonly Dictionary<string, ProductoTopDto> jueves = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ProductoTopDto> viernes = new(StringComparer.OrdinalIgnoreCase);
+    private List<string> productos = new();
+    private string metrica = "ingresos";
+    private bool cargando = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var tj = Api.TopAsync(new FiltrosVentas { Fecha = Fechas.Jueves }, 10);
+            var tv = Api.TopAsync(new FiltrosVentas { Fecha = Fechas.Viernes }, 10);
+            await Task.WhenAll(tj, tv);
+
+            foreach (var p in tj.Result) jueves[p.Producto] = p;
+            foreach (var p in tv.Result) viernes[p.Producto] = p;
+
+            // Orden: primero los de mayor ingreso en Black Friday
+            productos = jueves.Keys.Union(viernes.Keys, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(n => viernes.TryGetValue(n, out var x) ? x.Ingresos : 0m)
+                .ThenBy(n => n)
+                .ToList();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private double Valor(string producto, bool esViernes)
+    {
+        var origen = esViernes ? viernes : jueves;
+        if (!origen.TryGetValue(producto, out var x)) return 0;
+        return metrica switch
+        {
+            "unidades" => x.Unidades,
+            "margen" => (double)x.MargenBruto,
+            _ => (double)x.Ingresos
+        };
+    }
+
+    private double Tope()
+    {
+        var max = productos.Count == 0 ? 0 : productos.Max(p => Math.Max(Valor(p, false), Valor(p, true)));
+        return NiceMax(max);
+    }
+
+    /// <summary>Redondea el máximo a 1, 2, 2.5, 5 o 10 × 10^n para que las 5 divisiones queden "limpias".</summary>
+    private static double NiceMax(double max)
+    {
+        if (max <= 0) return 1;
+        var exp = Math.Pow(10, Math.Floor(Math.Log10(max)));
+        var f = max / exp;
+        var nice = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+        return nice * exp;
+    }
+
+    /// <summary>
+    /// Dibuja un &lt;text&gt; SVG con el RenderTreeBuilder. Se hace así porque Razor trata la etiqueta
+    /// &lt;text&gt; como una marca especial dentro de bloques de código y la elimina del resultado.
+    /// </summary>
+    private static RenderFragment Texto(double x, double y, string contenido, string anchor = "start", string? clase = null) =>
+        builder =>
+        {
+            builder.OpenElement(0, "text");
+            if (clase is not null) builder.AddAttribute(1, "class", clase);
+            builder.AddAttribute(2, "x", Fmt.F(x));
+            builder.AddAttribute(3, "y", Fmt.F(y));
+            builder.AddAttribute(4, "text-anchor", anchor);
+            builder.AddContent(5, contenido);
+            builder.CloseElement();
+        };
+
+    private static double Y(double valor, double tope) => Sup + (Base - Sup) * (1 - valor / tope);
+
+    private static string Etiqueta(double v, bool dinero, bool compacta) =>
+        dinero
+            ? (compacta ? "$" + Fmt.F(v, 0) : Fmt.Usd((decimal)v))
+            : Fmt.F(v, 0);
+}

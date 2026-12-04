@@ -1,0 +1,357 @@
+@page "/pruebas"
+@using System.Text.Json
+@inject BlackFridayApi Api
+
+<PageTitle>Pruebas y evidencias</PageTitle>
+
+<div class="cab-seccion">
+    <h1 class="titulo">Pruebas y evidencias</h1>
+    <button class="btn btn-oro" @onclick="EjecutarTodas" disabled="@corriendo">@(corriendo ? "Ejecutando…" : "Ejecutar todas")</button>
+</div>
+<p class="subtitulo">
+    Cada fila llama a la API real y compara contra lo que pide la guía: consultas correctas, errores controlados (HTTP 422)
+    y la prueba propia sobre una fecha sin ventas. Haz clic en una fila para ver el JSON de la respuesta.
+</p>
+
+@if (hechas > 0)
+{
+    <div class="estado @(fallidas == 0 && hechas == fijas.Count ? "estado-ok" : fallidas > 0 ? "estado-error" : "estado-carga")">
+        <span class="estado-etq">Resultado</span>
+        <strong>@correctas</strong> correctas · <strong>@fallidas</strong> con diferencias · @hechas de @fijas.Count ejecutadas
+        @if (fallidas == 0 && hechas == fijas.Count)
+        {
+            <text>· Correcto ✓</text>
+        }
+    </div>
+}
+
+<div class="tabla-scroll">
+    <table class="tabla">
+        <thead>
+            <tr><th>#</th><th>Consulta</th><th>Esperado</th><th>Obtenido</th><th>Resultado</th><th class="num">ms</th></tr>
+        </thead>
+        <tbody>
+            @for (var i = 0; i < filas.Count; i++)
+            {
+                var fila = filas[i];
+                var indice = i;
+                @if (i == 0 || filas[i - 1].E.Grupo != fila.E.Grupo)
+                {
+                    <tr class="grupo"><td colspan="6">@fila.E.Grupo</td></tr>
+                }
+                <tr class="fila-click @(seleccionada == indice ? "fila-sel" : "")" title="Clic para cargar esta consulta en «Tu propia consulta»" @onclick="() => SeleccionarAsync(indice)">
+                    <td>@(i + 1)</td>
+                    <td><strong>@fila.E.Titulo</strong><br /><code>GET /@fila.E.Ruta</code></td>
+                    <td>@(fila.E.Esperado < 0 ? "Consulta libre" : "HTTP " + fila.E.Esperado)<br /><span class="nota">@fila.E.Detalle</span></td>
+                    <td>
+                        @if (fila.R is null) { <span class="nota">—</span> }
+                        else if (fila.R.ErrorConexion is not null) { <span class="etq etq-rojo">Sin conexión</span> }
+                        else
+                        {
+                            <span class="etq @(fila.R.Estado >= 400 ? "etq-naranja" : "etq-negro")">HTTP @fila.R.Estado</span>
+                            <button type="button" class="btn btn-claro btn-pequeno" @onclick="() => Alternar(indice)" @onclick:stopPropagation="true">JSON</button>
+                        }
+                    </td>
+                    <td>
+                        @if (fila.R is null) { <span class="nota">Pendiente</span> }
+                        else if (fila.Ok is true) { <span class="etq etq-oro">Realizada · Correcto ✓</span> }
+                        else if (fila.Ok is false) { <span class="etq etq-rojo">Realizada · Falla</span><br /><span class="nota">@fila.Falla</span> }
+                        else { <span class="etq etq-oro">Realizada</span> }
+                    </td>
+                    <td class="num">@(fila.R?.Ms.ToString() ?? "")</td>
+                </tr>
+                @if (abiertas.Contains(i) && fila.R is not null)
+                {
+                    <tr class="detalle">
+                        <td colspan="6"><pre class="json">@(fila.R.ErrorConexion ?? fila.R.Cuerpo)</pre></td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</div>
+
+<h2 class="titulo titulo-2">Tu propia consulta</h2>
+<p class="subtitulo">Escribe una ruta relativa de la API (por ejemplo <code>resumen?fecha=2030-01-01</code> o <code>ventas?limite=0</code>).</p>
+
+<form class="filtros" @onsubmit="EjecutarPropia">
+    <label>
+        Ruta
+        <input type="text" id="ruta-propia" @ref="entradaRuta" style="width:min(32rem, 80vw)" @bind="rutaPropia" />
+    </label>
+    <button type="submit" class="btn btn-oro" disabled="@probandoPropia">Probar</button>
+</form>
+
+@if (propia is not null)
+{
+    <div class="estado @(propia.ErrorConexion is not null ? "estado-error" : propia.Estado >= 400 ? "estado-aviso" : "estado-ok")">
+        @if (propia.ErrorConexion is not null)
+        {
+            <span class="estado-etq">Error</span><span>@propia.ErrorConexion</span>
+        }
+        else
+        {
+            <span class="estado-etq">HTTP @propia.Estado</span><span>@propia.Ms ms</span>
+        }
+    </div>
+    @if (propia.ErrorConexion is null)
+    {
+        <pre class="json">@propia.Cuerpo</pre>
+    }
+}
+
+@code {
+    private sealed record Escenario(
+        string Grupo, string Titulo, string Ruta, int Esperado, string Detalle,
+        Func<JsonElement, bool>? Verifica = null);
+
+    private sealed class Fila
+    {
+        public required Escenario E { get; init; }
+        public SondeoResultado? R { get; set; }
+        public bool? Ok { get; set; }
+        public string? Falla { get; set; }
+    }
+
+    private static decimal D(JsonElement e, string p) => e.GetProperty(p).GetDecimal();
+    private static int I(JsonElement e, string p) => e.GetProperty(p).GetInt32();
+    private static bool EsNulo(JsonElement e, string p) => e.GetProperty(p).ValueKind == JsonValueKind.Null;
+
+    private static bool TodoEnCero(JsonElement j) =>
+        I(j, "registros") == 0 && I(j, "unidades") == 0 && D(j, "ingresos") == 0m && D(j, "margen_bruto") == 0m;
+
+    private const string GBase = "Paso 6 · Base funcional";
+    private const string GReto1 = "Reto 1 · Ranking de productos";
+    private const string GReto2 = "Reto 2 · Comparación de dos fechas";
+    private const string GReto3 = "Reto 3 · Promociones con margen bajo";
+    private const string GErrores = "Errores controlados (HTTP 422)";
+    private const string GPropia = "Prueba propia · fecha sin ventas (2000-01-01)";
+
+    private static readonly Escenario[] Escenarios =
+    [
+        // ── Paso 6 ──
+        new(GBase, "Informe de calidad", "calidad", 200,
+            "originales 14 · duplicados 1 · descartadas 1 · válidas 12",
+            j => I(j, "originales") == 14 && I(j, "duplicados") == 1 && I(j, "descartadas") == 1 && I(j, "validas") == 12),
+        new(GBase, "Resumen del Black Friday", "resumen?fecha=2026-11-27", 200,
+            "6 registros · 41 unidades · USD 1500.00 · margen USD 256.00",
+            j => I(j, "registros") == 6 && I(j, "unidades") == 41 && D(j, "ingresos") == 1500m && D(j, "margen_bruto") == 256m),
+        new(GBase, "Resumen del jueves", "resumen?fecha=2026-11-26", 200,
+            "6 registros · 10 unidades · USD 580.00 · margen USD 180.00",
+            j => I(j, "registros") == 6 && I(j, "unidades") == 10 && D(j, "ingresos") == 580m && D(j, "margen_bruto") == 180m),
+        new(GBase, "Ventas con límite 2", "ventas?fecha=2026-11-27&limite=2", 200,
+            "2 filas mostradas · 6 coincidencias en total",
+            j => I(j, "mostrando") == 2 && I(j, "total") == 6),
+        new(GBase, "Sucursal San Salvador + fecha", "resumen?sucursal=San%20Salvador&fecha=2026-11-27", 200,
+            "ingresos USD 540.00",
+            j => D(j, "ingresos") == 540m),
+        new(GBase, "Filtro sin distinguir mayúsculas", "resumen?categoria=ACCESORIOS&fecha=2026-11-27", 200,
+            "4 registros · ingresos USD 750.00",
+            j => I(j, "registros") == 4 && D(j, "ingresos") == 750m),
+        new(GBase, "Categoría inexistente", "resumen?categoria=NoExiste", 200,
+            "HTTP 200 con conteos y totales en cero", TodoEnCero),
+
+        // ── Reto 1 ──
+        new(GReto1, "Top 3 del Black Friday", "productos/top?fecha=2026-11-27&limite=3", 200,
+            "3 productos sin repetir · ingresos de mayor a menor · suman USD 1500.00 (igual que /resumen)",
+            j =>
+            {
+                var items = j.EnumerateArray().ToList();
+                if (items.Count != 3) return false;
+                var ingresos = items.Select(x => D(x, "ingresos")).ToList();
+                var ordenado = ingresos.SequenceEqual(ingresos.OrderByDescending(v => v));
+                var sinRepetir = items.Select(x => x.GetProperty("producto").GetString()).Distinct().Count() == 3;
+                return ordenado && sinRepetir && ingresos.Sum() == 1500m;
+            }),
+        new(GReto1, "El límite se aplica después de agrupar", "productos/top?fecha=2026-11-27&limite=1", 200,
+            "solo Monitor, con USD 750.00",
+            j =>
+            {
+                var items = j.EnumerateArray().ToList();
+                return items.Count == 1
+                    && items[0].GetProperty("producto").GetString() == "Monitor"
+                    && D(items[0], "ingresos") == 750m;
+            }),
+
+        // ── Reto 2 ──
+        new(GReto2, "Jueves 26 vs Viernes 27", "comparar?fecha_a=2026-11-26&fecha_b=2026-11-27", 200,
+            "ingresos 580 → 1500 (dif. 920, +158.62%) · margen 180 → 256 (dif. 76)",
+            j =>
+            {
+                var ing = j.GetProperty("ingresos");
+                var mar = j.GetProperty("margen_bruto");
+                return D(ing, "a") == 580m && D(ing, "b") == 1500m && D(ing, "diferencia") == 920m
+                    && Math.Abs(ing.GetProperty("variacion_pct").GetDouble() - 158.6206896551724) < 0.001
+                    && D(mar, "a") == 180m && D(mar, "b") == 256m && D(mar, "diferencia") == 76m;
+            }),
+        new(GReto2, "Una fecha consigo misma", "comparar?fecha_a=2026-11-27&fecha_b=2026-11-27", 200,
+            "diferencia cero y variación 0",
+            j =>
+            {
+                var ing = j.GetProperty("ingresos");
+                var mar = j.GetProperty("margen_bruto");
+                return D(ing, "diferencia") == 0m && D(mar, "diferencia") == 0m
+                    && ing.GetProperty("variacion_pct").GetDouble() == 0;
+            }),
+
+        // ── Reto 3 ──
+        new(GReto3, "Umbral 10 % en Black Friday", "alertas?fecha=2026-11-27&margen_minimo=10", 200,
+            "2 registros de Monitor: San Miguel y San Salvador",
+            j =>
+            {
+                var items = j.EnumerateArray().ToList();
+                var sucursales = items.Select(x => x.GetProperty("sucursal").GetString()).OrderBy(s => s).ToList();
+                return items.Count == 2
+                    && items.All(x => x.GetProperty("producto").GetString() == "Monitor")
+                    && sucursales.SequenceEqual(new[] { "San Miguel", "San Salvador" });
+            }),
+        new(GReto3, "La comparación es estrictamente menor", "alertas?fecha=2026-11-27&margen_minimo=0", 200,
+            "lista vacía [] (ningún margen es menor que 0)",
+            j => j.GetArrayLength() == 0),
+
+        // ── Errores controlados ──
+        new(GErrores, "Límite fuera de rango", "ventas?limite=0", 422, "parámetro fuera de rango"),
+        new(GErrores, "Fecha con formato inválido", "ventas?fecha=incorrecta", 422, "fecha inválida"),
+        new(GErrores, "Filtro vacío", "ventas?categoria=%20", 422, "«El filtro no puede estar vacio»",
+            j => j.GetProperty("detail").GetString()?.Contains("vacio") == true),
+        new(GErrores, "Límite del ranking mayor a 10", "productos/top?limite=11", 422, "limite debe ser ≤ 10"),
+        new(GErrores, "Falta fecha_b", "comparar?fecha_a=2026-11-26", 422, "fecha_b es obligatoria"),
+        new(GErrores, "Falta margen_minimo", "alertas?fecha=2026-11-27", 422, "margen_minimo es obligatorio"),
+        new(GErrores, "Umbral mayor a 100", "alertas?margen_minimo=101", 422, "margen_minimo debe ser ≤ 100"),
+
+        // ── Prueba propia: fecha sin ventas ──
+        new(GPropia, "Resumen sin ventas", "resumen?fecha=2000-01-01", 200,
+            "HTTP 200 con todo en cero", TodoEnCero),
+        new(GPropia, "Ranking sin ventas", "productos/top?fecha=2000-01-01", 200,
+            "lista vacía []",
+            j => j.GetArrayLength() == 0),
+        new(GPropia, "Comparar dos fechas vacías", "comparar?fecha_a=2000-01-01&fecha_b=2000-01-02", 200,
+            "totales y diferencias en cero · variaciones null",
+            j =>
+            {
+                var ing = j.GetProperty("ingresos");
+                var mar = j.GetProperty("margen_bruto");
+                return D(ing, "a") == 0m && D(ing, "b") == 0m && D(ing, "diferencia") == 0m && EsNulo(ing, "variacion_pct")
+                    && D(mar, "a") == 0m && D(mar, "b") == 0m && D(mar, "diferencia") == 0m && EsNulo(mar, "variacion_pct");
+            }),
+        new(GPropia, "Valor inicial cero", "comparar?fecha_a=2000-01-01&fecha_b=2026-11-27", 200,
+            "variación null (división entre cero) y diferencia USD 1500.00",
+            j =>
+            {
+                var ing = j.GetProperty("ingresos");
+                return D(ing, "a") == 0m && D(ing, "diferencia") == 1500m && EsNulo(ing, "variacion_pct");
+            }),
+        new(GPropia, "Alertas sin ventas", "alertas?fecha=2000-01-01&margen_minimo=100", 200,
+            "lista vacía []",
+            j => j.GetArrayLength() == 0),
+    ];
+
+    private readonly List<Fila> filas = Escenarios.Select(e => new Fila { E = e }).ToList();
+    private readonly HashSet<int> abiertas = new();
+    private bool corriendo;
+    private int seleccionada = -1;
+    private ElementReference entradaRuta;
+    private const string GLibres = "Tus consultas";
+
+    private string rutaPropia = "productos/top?fecha=2000-01-01";
+    private SondeoResultado? propia;
+    private bool probandoPropia;
+
+    private List<Fila> fijas => filas.Where(f => f.E.Esperado >= 0).ToList();
+    private static string Norm(string? r) => (r ?? "").Trim().TrimStart('/');
+
+    private int hechas => fijas.Count(f => f.Ok is not null);
+    private int correctas => fijas.Count(f => f.Ok is true);
+    private int fallidas => fijas.Count(f => f.Ok is false);
+
+    private void Alternar(int i)
+    {
+        if (!abiertas.Remove(i)) abiertas.Add(i);
+    }
+
+    private async Task EjecutarTodas()
+    {
+        corriendo = true;
+        foreach (var f in fijas) { f.R = null; f.Ok = null; f.Falla = null; }
+        abiertas.Clear();
+
+        foreach (var f in fijas)
+        {
+            await Ejecutar(f);
+            StateHasChanged();
+        }
+        corriendo = false;
+    }
+
+    private async Task Ejecutar(Fila f) => Aplicar(f, await Api.SondearAsync(f.E.Ruta));
+
+    /// <summary>Guarda el resultado en la fila y lo compara con lo esperado (si la fila tiene expectativa).</summary>
+    private static void Aplicar(Fila f, SondeoResultado r)
+    {
+        f.R = r;
+        f.Ok = null;
+        f.Falla = null;
+
+        if (r.ErrorConexion is not null)
+        {
+            f.Ok = false;
+            f.Falla = r.ErrorConexion;
+            return;
+        }
+        if (f.E.Esperado < 0) return;            // consulta libre: solo queda "Realizada"
+
+        if (r.Estado != f.E.Esperado)
+        {
+            f.Ok = false;
+            f.Falla = $"Se esperaba HTTP {f.E.Esperado} y llegó HTTP {r.Estado}.";
+            return;
+        }
+        if (f.E.Verifica is null)
+        {
+            f.Ok = true;
+            return;
+        }
+
+        try
+        {
+            f.Ok = r.Json is { } json && f.E.Verifica(json);
+        }
+        catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            f.Ok = false;
+        }
+        if (f.Ok != true) f.Falla = "El cuerpo de la respuesta no coincide con lo esperado.";
+    }
+
+    /// <summary>Clic en una fila: copia la ruta a "Tu propia consulta" y deja el cursor ahí para pulsar Probar.</summary>
+    private async Task SeleccionarAsync(int i)
+    {
+        seleccionada = i;
+        rutaPropia = filas[i].E.Ruta;
+        propia = null;
+        await entradaRuta.FocusAsync();          // el navegador desplaza la página hasta la caja
+    }
+
+    private async Task EjecutarPropia()
+    {
+        var ruta = Norm(rutaPropia);
+        if (ruta.Length == 0) return;
+
+        probandoPropia = true;
+        propia = null;
+        var r = await Api.SondearAsync(ruta);
+        propia = r;
+
+        // Si coincide con una prueba de la tabla, esa fila pasa a "Realizada".
+        // Si es una ruta nueva (escrita a mano), se agrega al final como consulta propia.
+        var fila = filas.FirstOrDefault(f => string.Equals(Norm(f.E.Ruta), ruta, StringComparison.OrdinalIgnoreCase));
+        if (fila is null)
+        {
+            fila = new Fila { E = new Escenario(GLibres, "Consulta propia", ruta, -1, "—") };
+            filas.Add(fila);
+        }
+        Aplicar(fila, r);
+        seleccionada = filas.IndexOf(fila);
+        probandoPropia = false;
+    }
+}

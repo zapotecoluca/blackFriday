@@ -1,0 +1,9 @@
+wwwroot\favicon.png
+wwwroot\app.css
+Components\Layout\ReconnectModal.razor.js
+C:\Users\User\.nuget\packages\microsoft.aspnetcore.app.internal.assets\10.0.14\build\..\_framework\blazor.web.js
+C:\Users\User\.nuget\packages\microsoft.aspnetcore.app.internal.assets\10.0.14\build\..\_framework\blazor.server.js
+C:\Users\User\source\repos\BlackFriday\BlackFriday\Components\Layout\ReconnectModal.razor.js
+C:\Users\User\.nuget\packages\microsoft.aspnetcore.app.internal.assets\10.0.14\_framework\blazor.web.js
+C:\Users\User\.nuget\packages\microsoft.aspnetcore.app.internal.assets\10.0.14\_framework\blazor.server.js
+C:\Users\User\source\repos\BlackFriday\BlackFriday\wwwroot\app.css

@@ -1,0 +1,109 @@
+@page "/ranking"
+@inject BlackFridayApi Api
+
+<PageTitle>Ranking de productos</PageTitle>
+
+<h1 class="titulo">Ranking de productos</h1>
+<p class="subtitulo">GET /productos/top · agrupa por producto, ordena por ingresos (mayor a menor) y por nombre en caso de empate.</p>
+
+<FiltroBar Modelo="f" OnBuscar="Cargar" MostrarLimite="true" LimiteMax="10" />
+
+<MensajeApi Cargando="@cargando" Error="@error" />
+
+@if (ranking is not null)
+{
+    @if (ranking.Count == 0)
+    {
+        <div class="estado estado-vacio">Sin coincidencias: la API devolvió una lista vacía <code>[]</code>.</div>
+    }
+    else
+    {
+        var maximo = ranking.Max(r => r.Ingresos);
+        <div class="tabla-scroll">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th>#</th><th>Producto</th><th class="num">Unidades</th>
+                        <th class="num">Ingresos</th><th>Participación</th>
+                        <th class="num">Margen bruto</th><th class="num">Margen %</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < ranking.Count; i++)
+                    {
+                        var r = ranking[i];
+                        var ancho = maximo == 0 ? 0 : (double)(100 * r.Ingresos / maximo);
+                        <tr>
+                            <td>@(i + 1)</td>
+                            <td>@r.Producto</td>
+                            <td class="num">@r.Unidades</td>
+                            <td class="num">@Fmt.Usd(r.Ingresos)</td>
+                            <td><div class="barra-h-cont"><div class="barra-h" style="width:@(Fmt.F(ancho, 1))%"></div></div></td>
+                            <td class="num">@Fmt.Usd(r.MargenBruto)</td>
+                            <td class="num">@Fmt.Pct(r.MargenPct)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (verificacion is not null)
+    {
+        <div class="estado @(verificacion.Coincide ? "estado-ok" : (verificacion.Concluyente ? "estado-error" : "estado-aviso"))">
+            <span class="estado-etq">Criterio de aceptación</span>
+            @if (!verificacion.Concluyente)
+            {
+                <text>Hay 10 o más productos: con el límite máximo no se puede comprobar la suma completa.</text>
+            }
+            else if (verificacion.Coincide)
+            {
+                <text>Los ingresos de todos los productos suman <strong>@Fmt.Usd(verificacion.SumaProductos)</strong> y coinciden con GET /resumen (@Fmt.Usd(verificacion.IngresosResumen)) con los mismos filtros ✓</text>
+            }
+            else
+            {
+                <text>La suma de productos (@Fmt.Usd(verificacion.SumaProductos)) NO coincide con /resumen (@Fmt.Usd(verificacion.IngresosResumen)).</text>
+            }
+        </div>
+    }
+}
+
+@code {
+    private sealed record Verificacion(decimal SumaProductos, decimal IngresosResumen, bool Concluyente)
+    {
+        public bool Coincide => Math.Abs(SumaProductos - IngresosResumen) < 0.005m;
+    }
+
+    private readonly FiltrosVentas f = new() { Fecha = Fechas.Viernes, Limite = 10 };
+    private List<ProductoTopDto>? ranking;
+    private Verificacion? verificacion;
+    private bool cargando = true;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => Cargar();
+
+    private async Task Cargar()
+    {
+        cargando = true;
+        error = null;
+        verificacion = null;
+        try
+        {
+            ranking = await Api.TopAsync(f);
+
+            // Comprobación: todos los productos (límite 10) deben sumar lo mismo que /resumen.
+            var todos = await Api.TopAsync(f, 10);
+            var resumen = await Api.ResumenAsync(f);
+            verificacion = new Verificacion(todos.Sum(p => p.Ingresos), resumen.Ingresos, todos.Count < 10);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            ranking = null;
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+}

@@ -1,0 +1,610 @@
+@page "/catalogo"
+@inject CatalogoService Almacen
+@inject BlackFridayApi Api
+
+<PageTitle>Catálogo · Black Friday</PageTitle>
+
+<div class="cab-seccion">
+    <h1 class="titulo">Catálogo de productos</h1>
+    <button class="btn btn-oro" @onclick="AlternarFormulario">@(mostrarForm ? "Cerrar formulario" : "+ Agregar producto")</button>
+</div>
+<p class="subtitulo">
+    @productos.Count producto(s) · @productos.Count(p => p.PromoActiva) con promoción activa ·
+    Todo lo que agregues o cambies se guarda en disco y sigue ahí cuando reinicies la aplicación.
+</p>
+
+@if (aviso is not null)
+{
+    <div class="estado estado-ok" role="status"><span class="estado-etq">Listo</span> @aviso</div>
+}
+@if (errorGlobal is not null)
+{
+    <div class="estado estado-error" role="alert"><span class="estado-etq">Error</span> @errorGlobal</div>
+}
+@if (notaApi is not null)
+{
+    <div class="estado estado-aviso" role="status">
+        <span class="estado-etq">API</span> No se pudieron cargar las ventas de Black Friday (el catálogo sigue funcionando). @notaApi
+    </div>
+}
+
+@if (mostrarForm)
+{
+    <section class="panel" aria-labelledby="titulo-nuevo">
+        <h2 id="titulo-nuevo">Nuevo producto</h2>
+
+        <EditForm Model="nuevo" OnValidSubmit="Guardar">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div class="form-grid">
+                <label>
+                    Nombre
+                    <InputText @bind-Value="nuevo.Nombre" maxlength="60" />
+                </label>
+                <label>
+                    Categoría
+                    <InputText @bind-Value="nuevo.Categoria" list="dl-cats" maxlength="40" />
+                </label>
+                <label class="ancho">
+                    Descripción (opcional)
+                    <InputText @bind-Value="nuevo.Descripcion" maxlength="200" />
+                </label>
+                <label>
+                    Precio normal (USD)
+                    <InputNumber @bind-Value="nuevo.PrecioNormal" ParsingErrorMessage="El precio normal debe ser un número." />
+                </label>
+                <label>
+                    Costo unitario (USD)
+                    <InputNumber @bind-Value="nuevo.Costo" ParsingErrorMessage="El costo debe ser un número." />
+                </label>
+                <label>
+                    Precio promocional (USD)
+                    <InputNumber @bind-Value="nuevo.PrecioPromo" ParsingErrorMessage="El precio promocional debe ser un número." />
+                </label>
+                <label class="check">
+                    <InputCheckbox @bind-Value="nuevo.PromoActiva" /> Promoción activa
+                </label>
+
+                <div class="ancho">
+                    <div class="subida">
+                        <div>
+                            <div class="nota">Imagen del producto (JPG, PNG, WEBP o GIF · máx. 3 MB · opcional)</div>
+                            <InputFile @key="claveArchivo" OnChange="OnArchivo" accept=".jpg,.jpeg,.png,.webp,.gif" />
+                            @if (imagenNombre is not null)
+                            {
+                                <div class="nota">Seleccionada: @imagenNombre</div>
+                            }
+                            @if (errorImagen is not null)
+                            {
+                                <div class="validation-message">@errorImagen</div>
+                            }
+                        </div>
+                        @if (vistaPrevia is not null)
+                        {
+                            <img class="vista-previa" src="@vistaPrevia" alt="Vista previa de la imagen seleccionada" />
+                        }
+                    </div>
+                </div>
+            </div>
+
+            @if (errorForm is not null)
+            {
+                <div class="estado estado-error" role="alert">@errorForm</div>
+            }
+
+            <div class="acciones-form">
+                <button type="submit" class="btn btn-oro" disabled="@guardando">@(guardando ? "Guardando…" : "Guardar producto")</button>
+                <button type="button" class="btn btn-claro" @onclick="CerrarFormulario">Cancelar</button>
+            </div>
+        </EditForm>
+    </section>
+
+    <datalist id="dl-cats">
+        @foreach (var c in productos.Select(p => p.Categoria).Distinct())
+        {
+            <option value="@c"></option>
+        }
+    </datalist>
+}
+
+@if (productos.Count == 0 && errorGlobal is null)
+{
+    <div class="estado estado-vacio">Todavía no hay productos. Usa «Agregar producto» para crear el primero.</div>
+}
+
+<div class="grid-catalogo">
+    @foreach (var p in productos)
+    {
+        var vb = ventasBF.GetValueOrDefault(p.Nombre);
+
+        <article class="tarjeta-prod @(p.PromoActiva ? "" : "sin-promo")">
+            <div class="foto">
+                @if (p.Imagen is not null)
+                {
+                    <img src="@($"/uploads/{p.Imagen}")" alt="@p.Nombre" loading="lazy" />
+                }
+                else
+                {
+                    <div class="foto-vacia"><span>@Inicial(p.Nombre)</span><small>Sin imagen</small></div>
+                }
+                @if (p.PromoActiva)
+                {
+                    <span class="descuento">-@Fmt.F(p.DescuentoPct, 0)%</span>
+                }
+            </div>
+
+            <div class="cuerpo">
+                <div><span class="etq etq-negro">@p.Categoria</span></div>
+                <h3>@p.Nombre</h3>
+                <p class="desc">@p.Descripcion</p>
+
+                <div class="precios">
+                    @if (p.PromoActiva)
+                    {
+                        <s>@Fmt.Usd(p.PrecioNormal)</s>
+                        <span class="precio-promo">@Fmt.Usd(p.PrecioPromo)</span>
+                    }
+                    else
+                    {
+                        <span class="precio-promo normal">@Fmt.Usd(p.PrecioNormal)</span>
+                    }
+                </div>
+
+                <div>
+                    @if (!p.PromoActiva)
+                    {
+                        <span class="etq">Sin promoción</span>
+                    }
+                    @if (p.MargenPct < 0)
+                    {
+                        <span class="etq etq-rojo">Pérdida · @Fmt.Pct(p.MargenPct)</span>
+                    }
+                    else if (p.MargenPct < Fechas.UmbralMargenBajo)
+                    {
+                        <span class="etq etq-naranja">Margen bajo · @Fmt.Pct(p.MargenPct)</span>
+                    }
+                    else
+                    {
+                        <span class="etq etq-oro">Margen @Fmt.Pct(p.MargenPct)</span>
+                    }
+                </div>
+
+                @if (vb is not null)
+                {
+                    <div class="ventas">Black Friday 27: <strong>@vb.Unidades</strong> u · @Fmt.Usd(vb.Ingresos) · margen @Fmt.Pct(vb.MargenPct)</div>
+                }
+
+                <div class="acciones">
+                    <button class="btn btn-oro btn-pequeno" @onclick="() => AbrirPromo(p)">Editar promoción</button>
+                    <button class="btn btn-claro btn-pequeno" @onclick="() => AbrirImagen(p)">Imagen</button>
+                    <button class="btn btn-negro btn-pequeno" @onclick="() => PedirBorrar(p)">Eliminar</button>
+                </div>
+            </div>
+        </article>
+    }
+</div>
+
+@* ───────────── Modal: cambiar la promoción ───────────── *@
+@if (editando is not null)
+{
+    <div class="modal-fondo" @onclick="CerrarPromo">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="t-promo" @onclick:stopPropagation="true">
+            <header id="t-promo">Promoción · @editando.Nombre</header>
+            <div class="modal-cuerpo">
+                <label class="check"><input type="checkbox" @bind="editActiva" /> Promoción activa</label>
+
+                <div class="fila-2">
+                    <label>
+                        Descuento (%)
+                        <input type="number" min="0" max="99.9" step="0.1" @bind="editPct" @bind:after="DesdePct" />
+                    </label>
+                    <label>
+                        Precio promocional (USD)
+                        <input type="number" min="0.01" step="0.01" @bind="editPrecio" @bind:after="DesdePrecio" />
+                    </label>
+                </div>
+
+                <div class="vista-margen">
+                    Precio normal <strong>@Fmt.Usd(editando.PrecioNormal)</strong> · Costo <strong>@Fmt.Usd(editando.Costo)</strong><br />
+                    Margen con este precio:
+                    @if (MargenEdicion < 0)
+                    {
+                        <span class="etq etq-rojo">Venta con pérdida · @Fmt.Pct(MargenEdicion)</span>
+                    }
+                    else if (MargenEdicion < Fechas.UmbralMargenBajo)
+                    {
+                        <span class="etq etq-naranja">Margen bajo · @Fmt.Pct(MargenEdicion)</span>
+                    }
+                    else
+                    {
+                        <span class="etq etq-oro">Margen sano · @Fmt.Pct(MargenEdicion)</span>
+                    }
+                </div>
+
+                @if (errorModal is not null)
+                {
+                    <div class="estado estado-error" role="alert">@errorModal</div>
+                }
+            </div>
+            <div class="modal-pie">
+                <button class="btn btn-oro" @onclick="GuardarPromo" disabled="@guardando">@(guardando ? "Guardando…" : "Guardar promoción")</button>
+                <button class="btn btn-claro" @onclick="CerrarPromo">Cancelar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@* ───────────── Modal: cambiar la imagen ───────────── *@
+@if (cambiandoImagen is not null)
+{
+    <div class="modal-fondo" @onclick="CerrarImagen">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="t-img" @onclick:stopPropagation="true">
+            <header id="t-img">Imagen · @cambiandoImagen.Nombre</header>
+            <div class="modal-cuerpo">
+                <div class="nota">JPG, PNG, WEBP o GIF · máx. 3 MB</div>
+                <InputFile OnChange="OnArchivoCambio" accept=".jpg,.jpeg,.png,.webp,.gif" />
+                @if (imagenCambio?.Vista is not null)
+                {
+                    <img class="vista-previa" src="@imagenCambio.Vista" alt="Vista previa de la nueva imagen" />
+                }
+                @if (errorModal is not null)
+                {
+                    <div class="estado estado-error" role="alert">@errorModal</div>
+                }
+            </div>
+            <div class="modal-pie">
+                <button class="btn btn-oro" @onclick="GuardarImagen" disabled="@(guardando || imagenCambio?.Datos is null)">@(guardando ? "Guardando…" : "Guardar imagen")</button>
+                <button class="btn btn-claro" @onclick="CerrarImagen">Cancelar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@* ───────────── Modal: confirmar eliminación ───────────── *@
+@if (porBorrar is not null)
+{
+    <div class="modal-fondo" @onclick="CancelarBorrar">
+        <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="t-del" @onclick:stopPropagation="true">
+            <header id="t-del">Eliminar producto</header>
+            <div class="modal-cuerpo">
+                <p>¿Eliminar <strong>@porBorrar.Nombre</strong> del catálogo? También se borrará su imagen. Esta acción no se puede deshacer.</p>
+                @if (errorModal is not null)
+                {
+                    <div class="estado estado-error" role="alert">@errorModal</div>
+                }
+            </div>
+            <div class="modal-pie">
+                <button class="btn btn-negro" @onclick="ConfirmarBorrar" disabled="@guardando">Sí, eliminar</button>
+                <button class="btn btn-claro" @onclick="CancelarBorrar">Cancelar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private sealed record ImagenLeida(byte[]? Datos, string? Nombre, string? Vista, string? Error);
+
+    // Lista y ventas
+    private IReadOnlyList<ProductoCatalogo> productos = Array.Empty<ProductoCatalogo>();
+    private readonly Dictionary<string, ProductoTopDto> ventasBF = new(StringComparer.OrdinalIgnoreCase);
+    private string? notaApi;
+    private string? aviso;
+    private string? errorGlobal;
+    private bool guardando;
+
+    // Formulario "agregar"
+    private bool mostrarForm;
+    private NuevoProductoModel nuevo = new();
+    private byte[]? imagenBytes;
+    private string? imagenNombre;
+    private string? vistaPrevia;
+    private string? errorImagen;
+    private string? errorForm;
+    private int claveArchivo;
+
+    // Modales
+    private string? errorModal;
+    private ProductoCatalogo? editando;
+    private bool editActiva;
+    private decimal editPrecio;
+    private double editPct;
+    private ProductoCatalogo? cambiandoImagen;
+    private ImagenLeida? imagenCambio;
+    private ProductoCatalogo? porBorrar;
+
+    private double MargenEdicion =>
+        editando is not null && editPrecio > 0
+            ? (double)(100 * (editPrecio - editando.Costo) / editPrecio)
+            : 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RecargarAsync();
+        await CargarVentasAsync();
+    }
+
+    private async Task RecargarAsync()
+    {
+        try
+        {
+            productos = await Almacen.ListarAsync();
+            errorGlobal = null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            errorGlobal = "No se pudo leer el catálogo guardado: " + ex.Message;
+        }
+    }
+
+    private async Task CargarVentasAsync()
+    {
+        try
+        {
+            var top = await Api.TopAsync(new FiltrosVentas { Fecha = Fechas.Viernes }, 10);
+            ventasBF.Clear();
+            foreach (var v in top) ventasBF[v.Producto] = v;
+            notaApi = null;
+        }
+        catch (ApiException ex)
+        {
+            notaApi = ex.Message;
+        }
+    }
+
+    /// <summary>Ejecuta una acción del catálogo y devuelve el mensaje de error (o null si todo salió bien).</summary>
+    private static async Task<string?> IntentarAsync(Func<Task> accion)
+    {
+        try
+        {
+            await accion();
+            return null;
+        }
+        catch (CatalogoException ex)
+        {
+            return ex.Message;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return "No se pudo guardar en disco: " + ex.Message;
+        }
+    }
+
+    // ───────────── Agregar producto ─────────────
+
+    private void AlternarFormulario()
+    {
+        if (mostrarForm) CerrarFormulario();
+        else { aviso = null; mostrarForm = true; }
+    }
+
+    private void CerrarFormulario()
+    {
+        mostrarForm = false;
+        nuevo = new();
+        LimpiarImagenForm();
+        errorForm = null;
+    }
+
+    private void LimpiarImagenForm()
+    {
+        imagenBytes = null;
+        imagenNombre = null;
+        vistaPrevia = null;
+        errorImagen = null;
+        claveArchivo++;      // recrea el <InputFile> para borrar la selección
+    }
+
+    private async Task OnArchivo(InputFileChangeEventArgs e)
+    {
+        imagenBytes = null;
+        imagenNombre = null;
+        vistaPrevia = null;
+        errorImagen = null;
+
+        var r = await LeerImagenAsync(e.File);
+        if (r.Error is not null) { errorImagen = r.Error; return; }
+
+        imagenBytes = r.Datos;
+        imagenNombre = r.Nombre;
+        vistaPrevia = r.Vista;
+    }
+
+    private async Task Guardar()
+    {
+        guardando = true;
+        errorForm = null;
+
+        ProductoCatalogo? creado = null;
+        errorForm = await IntentarAsync(async () =>
+            creado = await Almacen.AgregarAsync(nuevo.ADatos(), imagenBytes));
+
+        if (errorForm is null && creado is not null)
+        {
+            aviso = $"Producto «{creado.Nombre}» guardado en el catálogo.";
+            CerrarFormulario();
+            await RecargarAsync();
+        }
+        guardando = false;
+    }
+
+    // ───────────── Cambiar promoción ─────────────
+
+    private void AbrirPromo(ProductoCatalogo p)
+    {
+        aviso = null;
+        errorModal = null;
+        editando = p;
+        editActiva = p.PromoActiva;
+        editPrecio = p.PrecioPromo;
+        DesdePrecio();
+    }
+
+    private void DesdePrecio()
+    {
+        if (editando is null || editando.PrecioNormal <= 0) return;
+        editPct = Math.Round((double)(100 * (editando.PrecioNormal - editPrecio) / editando.PrecioNormal), 1);
+    }
+
+    private void DesdePct()
+    {
+        if (editando is null) return;
+        editPrecio = Math.Round(editando.PrecioNormal * (1 - (decimal)editPct / 100m), 2, MidpointRounding.AwayFromZero);
+    }
+
+    private void CerrarPromo()
+    {
+        editando = null;
+        errorModal = null;
+    }
+
+    private async Task GuardarPromo()
+    {
+        if (editando is null) return;
+        guardando = true;
+        errorModal = null;
+
+        var id = editando.Id;
+        var nombre = editando.Nombre;
+        errorModal = await IntentarAsync(async () =>
+            await Almacen.ActualizarPromocionAsync(id, editPrecio, editActiva));
+
+        if (errorModal is null)
+        {
+            aviso = editActiva
+                ? $"Promoción de «{nombre}» guardada: {Fmt.Usd(editPrecio)}."
+                : $"Promoción de «{nombre}» desactivada: vuelve a {Fmt.Usd(editando.PrecioNormal)}.";
+            editando = null;
+            await RecargarAsync();
+        }
+        guardando = false;
+    }
+
+    // ───────────── Cambiar imagen ─────────────
+
+    private void AbrirImagen(ProductoCatalogo p)
+    {
+        aviso = null;
+        errorModal = null;
+        imagenCambio = null;
+        cambiandoImagen = p;
+    }
+
+    private void CerrarImagen()
+    {
+        cambiandoImagen = null;
+        imagenCambio = null;
+        errorModal = null;
+    }
+
+    private async Task OnArchivoCambio(InputFileChangeEventArgs e)
+    {
+        errorModal = null;
+        imagenCambio = null;
+
+        var r = await LeerImagenAsync(e.File);
+        if (r.Error is not null) errorModal = r.Error;
+        else imagenCambio = r;
+    }
+
+    private async Task GuardarImagen()
+    {
+        if (cambiandoImagen is null || imagenCambio?.Datos is null) return;
+        guardando = true;
+        errorModal = null;
+
+        var id = cambiandoImagen.Id;
+        var nombre = cambiandoImagen.Nombre;
+        var datos = imagenCambio.Datos;
+        errorModal = await IntentarAsync(async () => await Almacen.CambiarImagenAsync(id, datos));
+
+        if (errorModal is null)
+        {
+            aviso = $"Imagen de «{nombre}» actualizada.";
+            CerrarImagen();
+            await RecargarAsync();
+        }
+        guardando = false;
+    }
+
+    // ───────────── Eliminar ─────────────
+
+    private void PedirBorrar(ProductoCatalogo p)
+    {
+        aviso = null;
+        errorModal = null;
+        porBorrar = p;
+    }
+
+    private void CancelarBorrar()
+    {
+        porBorrar = null;
+        errorModal = null;
+    }
+
+    private async Task ConfirmarBorrar()
+    {
+        if (porBorrar is null) return;
+        guardando = true;
+        errorModal = null;
+
+        var id = porBorrar.Id;
+        var nombre = porBorrar.Nombre;
+        errorModal = await IntentarAsync(() => Almacen.EliminarAsync(id));
+
+        if (errorModal is null)
+        {
+            aviso = $"Producto «{nombre}» eliminado.";
+            porBorrar = null;
+            await RecargarAsync();
+        }
+        guardando = false;
+    }
+
+    // ───────────── Utilidades ─────────────
+
+    private static string Inicial(string nombre) =>
+        string.IsNullOrWhiteSpace(nombre) ? "?" : nombre.Trim()[0].ToString().ToUpperInvariant();
+
+    /// <summary>Lee la imagen elegida, comprueba su formato real y genera una vista previa liviana.</summary>
+    private static async Task<ImagenLeida> LeerImagenAsync(IBrowserFile archivo)
+    {
+        if (archivo.Size > CatalogoService.MaxImagenBytes)
+            return new ImagenLeida(null, null, null, "La imagen supera el máximo de 3 MB.");
+
+        try
+        {
+            byte[] datos;
+            await using (var flujo = archivo.OpenReadStream(CatalogoService.MaxImagenBytes))
+            using (var memoria = new MemoryStream())
+            {
+                await flujo.CopyToAsync(memoria);
+                datos = memoria.ToArray();
+            }
+
+            if (CatalogoService.ExtensionPorFirma(datos) is null)
+                return new ImagenLeida(null, null, null, "Formato no permitido. Usa JPG, PNG, WEBP o GIF.");
+
+            string? vista = null;
+            try
+            {
+                // Miniatura de 400 px solo para la vista previa (la imagen original es la que se guarda).
+                var pequena = await archivo.RequestImageFileAsync("image/jpeg", 400, 400);
+                await using var fp = pequena.OpenReadStream(1024 * 1024);
+                using var mp = new MemoryStream();
+                await fp.CopyToAsync(mp);
+                vista = "data:image/jpeg;base64," + Convert.ToBase64String(mp.ToArray());
+            }
+            catch
+            {
+                // La vista previa es opcional: si falla, igual se puede guardar la imagen.
+            }
+
+            return new ImagenLeida(datos, archivo.Name, vista, null);
+        }
+        catch (IOException)
+        {
+            return new ImagenLeida(null, null, null, "No se pudo leer la imagen (¿supera los 3 MB?).");
+        }
+    }
+}

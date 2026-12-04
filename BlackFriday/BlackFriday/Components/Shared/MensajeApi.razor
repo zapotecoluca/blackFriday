@@ -1,0 +1,14 @@
+@* Muestra "cargando" o el error controlado de la API. *@
+@if (Cargando)
+{
+    <div class="estado estado-carga" role="status">Cargando datos de la API…</div>
+}
+else if (!string.IsNullOrEmpty(Error))
+{
+    <div class="estado estado-error" role="alert"><span class="estado-etq">Error controlado</span> @Error</div>
+}
+
+@code {
+    [Parameter] public bool Cargando { get; set; }
+    [Parameter] public string? Error { get; set; }
+}

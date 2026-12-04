@@ -1,0 +1,37 @@
+@inherits LayoutComponentBase
+
+<header class="cabecera">
+    <div class="contenedor cabecera-fila">
+        <a class="marca" href="">
+            <span class="marca-sello">TOROGOZ</span>
+            <span class="marca-texto">Comercial El Torogoz<em>Black Friday</em></span>
+        </a>
+        <nav class="menu" aria-label="Principal">
+            <NavLink href="" Match="NavLinkMatch.All">Inicio</NavLink>
+            <NavLink href="catalogo">Catálogo</NavLink>
+            <NavLink href="ventas">Ventas</NavLink>
+            <NavLink href="ranking">Ranking</NavLink>
+            <NavLink href="comparar">Comparar</NavLink>
+            <NavLink href="alertas">Alertas</NavLink>
+            <NavLink href="grafico">Gráfico</NavLink>
+            <NavLink href="calidad">Calidad</NavLink>
+            <NavLink href="pruebas">Pruebas</NavLink>
+        </nav>
+    </div>
+</header>
+
+<main class="contenedor principal">
+    @Body
+</main>
+
+<footer class="pie">
+    <div class="contenedor">
+        Guía práctica · Laboratorio #3 · Black Friday en El Salvador · Datos, precios y promociones ficticios en USD
+    </div>
+</footer>
+
+<div id="blazor-error-ui" data-nosnippet>
+    Ocurrió un error inesperado.
+    <a href="." class="reload">Recargar</a>
+    <span class="dismiss">🗙</span>
+</div>

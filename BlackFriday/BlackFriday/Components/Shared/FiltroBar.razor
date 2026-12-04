@@ -1,0 +1,56 @@
+@* Barra de filtros común: fecha, categoría y sucursal (+ límite opcional + campos extra). *@
+<form class="filtros" @onsubmit="Enviar">
+    <label>
+        Fecha
+        <input type="date" value="@Modelo.Fecha" @onchange="e => Modelo.Fecha = e.Value?.ToString()" />
+    </label>
+    <label>
+        Categoría
+        <input type="text" list="dl-categorias" placeholder="Todas" @bind="Modelo.Categoria" />
+    </label>
+    <label>
+        Sucursal
+        <input type="text" list="dl-sucursales" placeholder="Todas" @bind="Modelo.Sucursal" />
+    </label>
+
+    @if (MostrarLimite)
+    {
+        <label>
+            Límite (1–@LimiteMax)
+            <input type="number" min="1" max="@LimiteMax" @bind="Modelo.Limite" />
+        </label>
+    }
+
+    @ChildContent
+
+    <button type="submit" class="btn btn-oro">Consultar</button>
+    <button type="button" class="btn btn-claro" @onclick="Limpiar">Limpiar</button>
+</form>
+
+<datalist id="dl-categorias">
+    <option value="Accesorios"></option>
+    <option value="Pantallas"></option>
+</datalist>
+<datalist id="dl-sucursales">
+    <option value="San Salvador"></option>
+    <option value="Santa Ana"></option>
+    <option value="San Miguel"></option>
+</datalist>
+
+@code {
+    [Parameter, EditorRequired] public FiltrosVentas Modelo { get; set; } = new();
+    [Parameter] public EventCallback OnBuscar { get; set; }
+    [Parameter] public bool MostrarLimite { get; set; }
+    [Parameter] public int LimiteMax { get; set; } = 100;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private Task Enviar() => OnBuscar.InvokeAsync();
+
+    private async Task Limpiar()
+    {
+        Modelo.Fecha = null;
+        Modelo.Categoria = null;
+        Modelo.Sucursal = null;
+        await OnBuscar.InvokeAsync();
+    }
+}

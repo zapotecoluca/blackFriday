@@ -1,0 +1,105 @@
+@page "/"
+@inject BlackFridayApi Api
+
+<PageTitle>Black Friday · Comercial El Torogoz</PageTitle>
+
+<section class="hero">
+    <p class="hero-sobre">Comercial El Torogoz presenta</p>
+    <h1 class="hero-titulo">Black <span>Friday</span></h1>
+    <p class="hero-sub">@Fmt.FechaLarga(Fechas.Viernes) · San Salvador · Santa Ana · San Miguel</p>
+    <div class="hero-acciones">
+        <a class="btn btn-oro" href="catalogo">Ver catálogo</a>
+        <a class="btn" href="grafico">Ver gráfico</a>
+        <a class="btn btn-claro" href="conclusiones">Conclusiones</a>
+    </div>
+</section>
+
+<MensajeApi Cargando="@cargando" Error="@error" />
+
+@if (jueves is not null && viernes is not null)
+{
+    <h2 class="titulo titulo-2">Jueves 26 vs Black Friday 27</h2>
+    <p class="subtitulo">Datos en vivo desde GET /resumen (una consulta por fecha).</p>
+
+    <div class="kpis">
+        <div class="kpi">
+            <span class="kpi-etq">Unidades vendidas</span>
+            <div class="kpi-par">
+                <div><small>Jueves 26</small><span class="kpi-valor">@Fmt.Num(jueves.Unidades)</span></div>
+                <div class="bf"><small>Black Friday 27</small><span class="kpi-valor">@Fmt.Num(viernes.Unidades)</span></div>
+            </div>
+            <div class="kpi-pie"><span class="etq @ClaseVar(Fmt.Variacion(jueves.Unidades, viernes.Unidades))">@Fmt.PctSigno(Fmt.Variacion(jueves.Unidades, viernes.Unidades))</span></div>
+        </div>
+
+        <div class="kpi">
+            <span class="kpi-etq">Ingresos USD</span>
+            <div class="kpi-par">
+                <div><small>Jueves 26</small><span class="kpi-valor">@Fmt.Usd(jueves.Ingresos)</span></div>
+                <div class="bf"><small>Black Friday 27</small><span class="kpi-valor">@Fmt.Usd(viernes.Ingresos)</span></div>
+            </div>
+            <div class="kpi-pie"><span class="etq @ClaseVar(Fmt.Variacion(jueves.Ingresos, viernes.Ingresos))">@Fmt.PctSigno(Fmt.Variacion(jueves.Ingresos, viernes.Ingresos))</span></div>
+        </div>
+
+        <div class="kpi">
+            <span class="kpi-etq">Margen bruto USD</span>
+            <div class="kpi-par">
+                <div><small>Jueves 26</small><span class="kpi-valor">@Fmt.Usd(jueves.MargenBruto)</span></div>
+                <div class="bf"><small>Black Friday 27</small><span class="kpi-valor">@Fmt.Usd(viernes.MargenBruto)</span></div>
+            </div>
+            <div class="kpi-pie"><span class="etq @ClaseVar(Fmt.Variacion(jueves.MargenBruto, viernes.MargenBruto))">@Fmt.PctSigno(Fmt.Variacion(jueves.MargenBruto, viernes.MargenBruto))</span></div>
+        </div>
+
+        <div class="kpi kpi-rojo">
+            <span class="kpi-etq">Margen sobre ventas</span>
+            <div class="kpi-par">
+                <div><small>Jueves 26</small><span class="kpi-valor">@Fmt.Pct(jueves.MargenPct)</span></div>
+                <div class="bf"><small>Black Friday 27</small><span class="kpi-valor">@Fmt.Pct(viernes.MargenPct)</span></div>
+            </div>
+            <div class="kpi-pie nota">Margen bruto ÷ ingresos. No es ganancia neta.</div>
+        </div>
+    </div>
+
+    @if (calidad is not null)
+    {
+        <div class="estado estado-ok">
+            <span class="estado-etq">Datos</span>
+            @calidad.Originales registros originales → @calidad.Duplicados duplicado(s) eliminado(s) y
+            @calidad.Descartadas descartada(s) → <strong>@calidad.Validas válidas</strong>.
+            <a href="calidad">Ver la limpieza</a>
+        </div>
+    }
+}
+
+@code {
+    private ResumenDto? jueves;
+    private ResumenDto? viernes;
+    private CalidadDto? calidad;
+    private bool cargando = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var tj = Api.ResumenAsync(new FiltrosVentas { Fecha = Fechas.Jueves });
+            var tv = Api.ResumenAsync(new FiltrosVentas { Fecha = Fechas.Viernes });
+            var tc = Api.CalidadAsync();
+            await Task.WhenAll(tj, tv, tc);
+            jueves = tj.Result;
+            viernes = tv.Result;
+            calidad = tc.Result;
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    // Dorado = sube, rojo = baja, blanco = sin dato.
+    private static string ClaseVar(double? v) =>
+        v is null ? "" : v >= 0 ? "etq-oro" : "etq-rojo";
+}

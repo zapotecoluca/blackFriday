@@ -1,0 +1,97 @@
+@page "/comparar"
+@inject BlackFridayApi Api
+
+<PageTitle>Comparar fechas</PageTitle>
+
+<h1 class="titulo">Comparar dos fechas</h1>
+<p class="subtitulo">GET /comparar · <code>variacion_pct = 100 × (valor_b − valor_a) ÷ valor_a</code>. Si el valor inicial es cero, la variación es <code>null</code> (se muestra N/D).</p>
+
+<form class="filtros" @onsubmit="Cargar">
+    <label>Fecha A (base)<input type="date" value="@fechaA" @onchange="e => fechaA = e.Value?.ToString()" /></label>
+    <label>Fecha B (comparada)<input type="date" value="@fechaB" @onchange="e => fechaB = e.Value?.ToString()" /></label>
+    <label>Categoría<input type="text" list="dl-cat" placeholder="Todas" @bind="categoria" /></label>
+    <label>Sucursal<input type="text" list="dl-suc" placeholder="Todas" @bind="sucursal" /></label>
+    <button type="submit" class="btn btn-oro">Comparar</button>
+    <button type="button" class="btn btn-claro" @onclick="Restablecer">Jueves vs Viernes</button>
+</form>
+<datalist id="dl-cat"><option value="Accesorios"></option><option value="Pantallas"></option></datalist>
+<datalist id="dl-suc"><option value="San Salvador"></option><option value="Santa Ana"></option><option value="San Miguel"></option></datalist>
+
+<MensajeApi Cargando="@cargando" Error="@error" />
+
+@if (datos is not null)
+{
+    <div class="comparacion">
+        @Tarjeta("Ingresos", datos.Ingresos)
+        @Tarjeta("Margen bruto", datos.MargenBruto)
+
+        <div class="comp-tarjeta">
+            <h3>Margen sobre ventas</h3>
+            <div class="comp-fila"><span>@Fmt.FechaLarga(datos.FechaA)</span><span class="valor">@Fmt.Pct(MargenSobreVentas(datos.MargenBruto.A, datos.Ingresos.A))</span></div>
+            <div class="comp-fila bf"><span>@Fmt.FechaLarga(datos.FechaB)</span><span class="valor">@Fmt.Pct(MargenSobreVentas(datos.MargenBruto.B, datos.Ingresos.B))</span></div>
+            <div class="comp-fila nota">Margen bruto ÷ ingresos de cada fecha (N/D si no hubo ingresos).</div>
+        </div>
+    </div>
+
+    @if (datos.Ingresos.A == 0 || datos.Ingresos.B == 0)
+    {
+        <div class="estado estado-aviso">
+            <span class="estado-etq">División entre cero</span>
+            Una de las fechas no tiene ingresos. Cuando el valor inicial (fecha A) es cero no existe un porcentaje de crecimiento, por eso la API devuelve <code>null</code> y aquí se muestra N/D.
+        </div>
+    }
+}
+
+@code {
+    private string? fechaA = Fechas.Jueves;
+    private string? fechaB = Fechas.Viernes;
+    private string? categoria;
+    private string? sucursal;
+    private ComparacionDto? datos;
+    private bool cargando;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => Cargar();
+
+    private async Task Restablecer()
+    {
+        fechaA = Fechas.Jueves;
+        fechaB = Fechas.Viernes;
+        categoria = null;
+        sucursal = null;
+        await Cargar();
+    }
+
+    private async Task Cargar()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(fechaA) || string.IsNullOrWhiteSpace(fechaB))
+        {
+            error = "Las dos fechas son obligatorias (fecha_a y fecha_b).";
+            datos = null;
+            return;
+        }
+
+        cargando = true;
+        try { datos = await Api.CompararAsync(fechaA, fechaB, categoria, sucursal); }
+        catch (ApiException ex) { error = ex.Message; datos = null; }
+        finally { cargando = false; }
+    }
+
+    private static double? MargenSobreVentas(decimal margen, decimal ingresos) =>
+        ingresos == 0 ? null : (double)(100 * margen / ingresos);
+
+    private RenderFragment Tarjeta(string titulo, ComparacionValor v) => __builder =>
+    {
+        <div class="comp-tarjeta">
+            <h3>@titulo</h3>
+            <div class="comp-fila"><span>Fecha A · @(datos?.FechaA)</span><span class="valor">@Fmt.Usd(v.A)</span></div>
+            <div class="comp-fila bf"><span>Fecha B · @(datos?.FechaB)</span><span class="valor">@Fmt.Usd(v.B)</span></div>
+            <div class="comp-fila"><span>Diferencia (B − A)</span><span class="valor">@Fmt.Usd(v.Diferencia)</span></div>
+            <div class="comp-fila">
+                <span>Variación %</span>
+                <span class="etq @(v.VariacionPct is null ? "etq-naranja" : v.VariacionPct >= 0 ? "etq-oro" : "etq-rojo")">@Fmt.PctSigno(v.VariacionPct)</span>
+            </div>
+        </div>
+    };
+}
